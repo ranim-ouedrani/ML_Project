@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>Route intelligente — voies réversibles</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Route intelligente</h1>
+    <p class="sub">Voies réversibles et apprentissage par renforcement</p>
+  </div>
+  <div class="tools">
+    <label>Scénario <select id="scenario"></select></label>
+    <label>Mode
+      <select id="mode">
+        <option value="fixe">Voies fixes 7/7</option>
+        <option value="regle" selected>Règle à seuils</option>
+        <option value="dqn">Agent DQN</option>
+      </select>
+    </label>
+    <label>Graine <input id="seed" type="number" value="42" min="0" step="1"></label>
+    <button id="restart" class="btn">Relancer</button>
+    <button id="theme" class="btn" title="Changer de thème">Thème sombre</button>
+  </div>
+</header>
+
+<main>
+  <section class="card stage">
+    <canvas id="road" width="1280" height="520"></canvas>
+    <div class="controls">
+      <div class="seg" id="speeds">
+        <button data-speed="0">Pause</button>
+        <button data-speed="1" class="on">×1</button>
+        <button data-speed="3">×3</button>
+        <button data-speed="6">×6</button>
+      </div>
+      <label class="clock-slider">Aller à
+        <input id="clock" type="range" min="0" max="1439" value="0">
+        <output id="clockOut">00:00</output>
+      </label>
+    </div>
+    <div class="controls manual">
+      <span>Urgences :</span>
+      <button id="accAB" class="btn alert">Provoquer un accident A→B</button>
+      <button id="accBA" class="btn alert">Provoquer un accident B→A</button>
+      <button id="ambAB" class="btn alert">Ambulance A→B</button>
+      <button id="ambBA" class="btn alert">Ambulance B→A</button>
+      <span class="sep">|</span>
+      <span>Transfert manuel :</span>
+      <button id="giveAB" class="btn">Voie → A→B</button>
+      <button id="giveBA" class="btn">Voie → B→A</button>
+    </div>
+  </section>
+
+  <section class="cards">
+    <div class="card kpi"><h3>Heure</h3><p class="big" id="kHeure">00:00</p><p class="muted" id="kPeriode">Nuit</p></div>
+    <div class="card kpi"><h3>Configuration des voies</h3><p class="big" id="kConfig">7/7</p><p class="muted">A→B / B→A</p></div>
+    <div class="card kpi"><h3>État</h3><p class="big" id="kEtat">Stable</p><p class="muted" id="kEtatD">—</p></div>
+    <div class="card kpi"><h3>Transferts</h3><p class="big" id="kTransferts">0</p><p class="muted">depuis le début</p></div>
+    <div class="card kpi"><h3>Véhicules sur la route</h3><p class="duo"><span><i class="dot ab"></i>A→B <b id="vAB">0</b></span><span><i class="dot ba"></i>B→A <b id="vBA">0</b></span></p></div>
+    <div class="card kpi"><h3>Vitesse moyenne</h3><p class="duo"><span><i class="dot ab"></i>A→B <b id="sAB">0</b></span><span><i class="dot ba"></i>B→A <b id="sBA">0</b></span></p><p class="muted">km/h</p></div>
+    <div class="card kpi"><h3>Arrêtés / en attente</h3><p class="duo"><span><i class="dot ab"></i>A→B <b id="qAB">0 / 0</b></span><span><i class="dot ba"></i>B→A <b id="qBA">0 / 0</b></span></p></div>
+    <div class="card kpi"><h3>Temps d’attente moyen</h3><p class="duo"><span><i class="dot ab"></i>A→B <b id="wAB">0</b></span><span><i class="dot ba"></i>B→A <b id="wBA">0</b></span></p><p class="muted">secondes simulées avant d’entrer</p></div>
+    <div class="card kpi wide"><h3>Panneaux à messages variables</h3>
+      <div class="pmvrow"><span class="dir"><i class="dot ab"></i>A→B</span><div id="pmvAB"></div></div>
+      <div class="pmvrow"><span class="dir"><i class="dot ba"></i>B→A</span><div id="pmvBA"></div></div>
+    </div>
+    <div class="card kpi wide"><h3>Journal des événements</h3><ul id="log"><li class="muted">Aucun événement pour l’instant.</li></ul></div>
+  </section>
+
+  <section class="charts">
+    <div class="card chart"><h3>Demande sur 24 h <small>véhicules par heure</small></h3><canvas id="chDemande"></canvas></div>
+    <div class="card chart"><h3>Voies par sens <small>les traits rouges marquent les transferts</small></h3><canvas id="chVoies"></canvas></div>
+    <div class="card chart"><h3>Pression <small>(arrêtés + en attente) / voies ouvertes, lissée</small></h3><canvas id="chPression"></canvas></div>
+    <div class="card chart"><h3>Files « en attente d’entrer » <small>véhicules</small></h3><canvas id="chFiles"></canvas></div>
+    <p class="legend"><i class="dot ab"></i>A→B <i class="dot ba"></i>B→A</p>
+  </section>
+
+  <section class="card ai">
+    <h3 class="sec">Agent DQN — entraînement</h3>
+    <p class="muted">Entraînement dans le navigateur (Web Worker) : un tiers d’épisodes de démonstration joués par la règle, pré-entraînement de 1 500 pas, puis exploration décroissante sur des scénarios aléatoires.</p>
+    <div class="airow">
+      <label>Épisodes <input id="aiEpisodes" type="number" value="60" min="3" step="1"></label>
+      <label class="chk"><input id="aiResume" type="checkbox"> Reprendre le modèle chargé</label>
+      <button id="aiTrain" class="btn primary">Entraîner</button>
+      <button id="aiStop" class="btn" disabled>Arrêter</button>
+      <button id="aiSave" class="btn" disabled>Sauvegarder (JSON)</button>
+      <button id="aiLoadBtn" class="btn">Charger</button>
+      <input id="aiLoad" type="file" accept=".json,application/json" hidden>
+      <span id="aiModel" class="muted">Aucun modèle</span>
+    </div>
+    <div class="progress"><div id="aiBar"></div></div>
+    <p id="aiStatus" class="muted">En attente.</p>
+    <div class="aigrid">
+      <div><h3>Récompense par épisode</h3><canvas id="chReward"></canvas></div>
+      <div class="coh"><h3>Cohérence</h3><p class="big" id="aiCoh">—</p>
+        <p class="muted">part des transferts faits vers le sens le plus chargé (épisodes de l’agent)</p></div>
+    </div>
+  </section>
+
+  <section class="card cmp">
+    <h3 class="sec">Comparaison des trois modes</h3>
+    <p class="muted">Lance la même journée (scénario et graine choisis en haut) avec les voies fixes, la règle à seuils et l’agent DQN. Le mode DQN demande un modèle entraîné ou chargé.</p>
+    <div class="airow">
+      <button id="cmpRun" class="btn primary">Lancer la comparaison</button>
+      <button id="cmpCsv" class="btn" disabled>Exporter en CSV</button>
+      <span id="cmpStatus" class="muted"></span>
+    </div>
+    <table id="cmpTable" hidden>
+      <thead><tr><th>Mode</th><th>Temps d’attente moyen (s)</th><th>Vitesse moyenne (km/h)</th><th>Transferts</th><th>File max A→B</th><th>File max B→A</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+
+<!-- Chargement par balises <script> (pas de fetch : l’application s’ouvre en double-cliquant) -->
+<script src="scenarios/calme.js"></script>
+<script src="scenarios/pointe_AB.js"></script>
+<script src="scenarios/inversion_matin_soir.js"></script>
+<script src="scenarios/pic_soudain.js"></script>
+<script src="js/config.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/dqn.js"></script>
+<script src="js/controllers.js"></script>
+<script src="js/trainer.js"></script>
+<script src="js/aiclient.js"></script>
+<script src="js/render.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
