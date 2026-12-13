@@ -7,9 +7,54 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- Authentification -->
+<div id="login" class="login">
+  <div class="hero">
+    <div class="road3d"><i></i></div>
+    <h1>Route intelligente</h1>
+    <p>Voies réversibles et apprentissage par renforcement</p>
+  </div>
+  <div class="authwrap">
+  <form id="authForm" class="authcard" autocomplete="off">
+    <div class="seg two" id="authMode"><button type="button" data-m="login" class="on">Connexion</button><button type="button" data-m="register">Créer un compte</button></div>
+    <p class="lbl">Type d’utilisateur</p>
+    <div class="rolepick" id="rolePick">
+      <button type="button" data-role="admin" style="--c:#2f6fed"><b>Administrateur</b><span>Gère la route</span></button>
+      <button type="button" data-role="user" style="--c:#1f9d55"><b>Usager</b><span>Circule sur la route</span></button>
+      <button type="button" data-role="amb" style="--c:#e5484d"><b>Ambulancier</b><span>Intervient en urgence</span></button>
+    </div>
+    <label>Nom d’utilisateur<input id="auUser" autocomplete="username"></label>
+    <label>Mot de passe<input id="auPass" type="password"></label>
+    <label id="rowPass2" hidden>Confirmer le mot de passe<input id="auPass2" type="password" autocomplete="new-password"></label>
+    <label id="rowCode" hidden>Code administrateur<input id="auCode" type="password"></label>
+    <p id="auErr" class="err" role="alert"></p>
+    <button id="auSubmit" class="btn primary wide">Se connecter</button>
+    <p id="auDemo" class="muted small">Comptes de démonstration : admin / admin123 · usager / usager123 · ambulance / amb123</p>
+  </form>
+  </div>
+</div>
+
+<div id="app" hidden>
+<nav class="appbar">
+  <div class="brand"><i></i>Route intelligente</div>
+  <div class="tabs" id="tabs">
+    <button data-tab="dash" class="on">Tableau de bord</button>
+    <button data-tab="p1">Trafic</button>
+    <button data-tab="p2">Gravité</button>
+    <button data-tab="p3">Durée</button>
+  </div>
+  <span class="grow"></span>
+  <span class="pill" id="linkBadge" hidden></span>
+  <span class="rolebadge" id="roleBadge"></span>
+  <button id="theme" class="btn dark" title="Changer de thème">Thème sombre</button>
+  <button id="switchRole" class="btn dark">Se déconnecter</button>
+</nav>
+
+<section id="view-admin" class="view" hidden>
+<div id="tab-dash" class="tabpanel">
 <header class="top">
   <div>
-    <h1>Route intelligente</h1>
+    <h1>Tableau de bord</h1>
     <p class="sub">Voies réversibles et apprentissage par renforcement</p>
   </div>
   <div class="tools">
@@ -23,13 +68,12 @@
     </label>
     <label>Graine <input id="seed" type="number" value="42" min="0" step="1"></label>
     <button id="restart" class="btn">Relancer</button>
-    <button id="theme" class="btn" title="Changer de thème">Thème sombre</button>
   </div>
 </header>
 
 <main>
   <section class="card stage">
-    <canvas id="road" width="1280" height="520"></canvas>
+    <canvas id="road" width="1280" height="640"></canvas>
     <div class="controls">
       <div class="seg" id="speeds">
         <button data-speed="0">Pause</button>
@@ -37,6 +81,7 @@
         <button data-speed="3">×3</button>
         <button data-speed="6">×6</button>
       </div>
+      <button id="view3d" class="btn">Vue 2D</button>
       <label class="clock-slider">Aller à
         <input id="clock" type="range" min="0" max="1439" value="0">
         <output id="clockOut">00:00</output>
@@ -116,6 +161,50 @@
   </section>
 </main>
 
+</div>
+<div id="tab-p1" class="tabpanel" hidden><main><div class="card pred-empty" id="pred1Root">Page vide</div></main></div>
+<div id="tab-p2" class="tabpanel" hidden><main><div class="card pred-empty" id="pred2Root">Page vide</div></main></div>
+<div id="tab-p3" class="tabpanel" hidden><main><div class="card pred-empty" id="pred3Root">Page vide</div></main></div>
+</section>
+
+<!-- Usager de la route -->
+<section id="view-driver" class="view" hidden>
+<main class="console">
+  <div class="conbar"><div class="seg" id="drvDir"><button data-d="0" class="on">A → B</button><button data-d="1">B → A</button></div><span class="muted">Choisissez votre sens de circulation</span></div>
+  <div id="drvAlert" class="alertbar" hidden></div>
+  <section class="card scene3d"><canvas id="drvScene" width="1280" height="640"></canvas></section>
+  <div class="drvgrid">
+    <div class="card pad center"><h3>Vitesse maximale</h3><div class="speedsign" id="drvLimit">110</div><p class="muted">km/h</p></div>
+    <div class="card pad"><h3>Panneau à messages variables</h3><div id="drvPmv"></div></div>
+    <div class="card pad"><h3>Voies ouvertes dans mon sens</h3><p class="big" id="drvLanes">7</p><p class="muted" id="drvConf">—</p></div>
+    <div class="card pad"><h3>Circulation</h3><p class="big" id="drvState">Fluide</p><p class="muted" id="drvInfo">—</p></div>
+  </div>
+</main>
+</section>
+
+<!-- Ambulancier -->
+<section id="view-amb" class="view" hidden>
+<main class="console">
+  <div class="conbar"><h2>Console ambulancier</h2><span class="grow"></span>
+    <label class="chk"><input type="checkbox" id="ambSound" checked> Son et vibration</label><button type="button" class="btn sm" id="ambNotif">Activer les notifications du navigateur</button></div>
+  <div id="ambAlert" class="amb-alert" hidden></div>
+  <div class="amb-grid">
+    <section class="card scene3d"><canvas id="ambScene" width="1280" height="640"></canvas></section>
+    <section class="card pad req">
+      <h3>Demander le passage</h3>
+      <p class="muted">Touchez votre sens de déplacement : la route prépare une voie libre.</p>
+      <div class="bigbtns"><button class="bigbtn" data-d="0">A → B</button><button class="bigbtn" data-d="1">B → A<small>sens inverse</small></button></div>
+      <ol class="steps" id="ambSteps"><li>Demande envoyée</li><li>Panneaux activés</li><li>En route</li><li>Passage terminé</li></ol>
+      <p id="ambLive" class="muted">Aucune demande en cours.</p>
+      <div class="progress" id="ambProg" hidden><div id="ambBar"></div></div>
+    </section>
+  </div>
+  <section class="card pad"><h3>Historique des alertes <span class="badge" id="ambCount">0</span></h3><div id="ambList"></div></section>
+  <div class="row demo"><button type="button" id="ambDemo" class="btn">Simuler un accident (démo)</button><span id="ambMsg" class="muted"></span></div>
+</main>
+</section>
+</div>
+
 <!-- Chargement par balises <script> (pas de fetch : l’application s’ouvre en double-cliquant) -->
 <script src="scenarios/calme.js"></script>
 <script src="scenarios/pointe_AB.js"></script>
@@ -128,7 +217,14 @@
 <script src="js/trainer.js"></script>
 <script src="js/aiclient.js"></script>
 <script src="js/render.js"></script>
+<script src="js/render3d.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/main.js"></script>
+<script src="js/bus.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/models.js"></script>
+<script src="js/predictions.js"></script>
+<script src="js/roles.js"></script>
+<script src="js/auth.js"></script>
 </body>
 </html>

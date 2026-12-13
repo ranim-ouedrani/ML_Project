@@ -5,13 +5,13 @@
    (flèche verte = ouverte, croix rouge = fermée, « ! » orange = voie d’accident).
    ========================================================================== */
 const Render = (() => {
-  const W = 1280, H = 520, X0 = 70, RW = 1140, TOP = 88, LH = 22, NS = 15;
-  let ctx, col = {}, dpr = 1;
+  const W = 1280, H = 640, X0 = 70, RW = 1140, TOP = 88, LH = 22, NS = 15;
+  let ctx, col = {}, dpr = 1, night = 0;
 
   function readTheme() {
     const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
     col = { road: g("--road"), line: g("--lane-line"), card: g("--card"), text: g("--text"),
-            muted: g("--muted"), danger: g("--danger") };
+            muted: g("--muted"), danger: g("--danger"), grass: g("--grass") };
   }
   function init(canvas) {
     dpr = window.devicePixelRatio || 1;
@@ -27,6 +27,23 @@ const Render = (() => {
     ctx.fillStyle = col.card; ctx.strokeStyle = col.muted; ctx.lineWidth = 1;
     rrect(px, y - 11, w, 22, 11); ctx.fill(); ctx.stroke();
     ctx.fillStyle = col.text; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(text, px + 8, y + 1);
+  }
+
+
+  /** Véhicule vu du dessus : ombre, carrosserie, pare-brise, phares et feux stop (camion : cabine + remorque). */
+  function car(x, y, w, h, d, v, blink) {
+    const fr = d === 0 ? x + w : x, s = d === 0 ? -1 : 1;           // s : de l’avant vers l’arrière
+    ctx.fillStyle = "rgba(0,0,0,.25)"; rrect(x + 1, y + 2, w, h, 3); ctx.fill();
+    if (night > 0 && !v.crashed) { ctx.fillStyle = "rgba(255,240,170," + (.16 * night) + ")"; ctx.fillRect(d === 0 ? fr : fr - 26, y + 1, 26, h - 2); }
+    ctx.fillStyle = v.crashed ? (blink ? "#e5484d" : "#ffffff") : v.color; rrect(x, y, w, h, 3); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(x + 1, y + 1, w - 2, h * .35);        // reflet
+    ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.fillRect(x + 1, y + h * .7, w - 2, h * .3 - 1);     // ombre propre
+    const gw = Math.min(w * (v.type === "truck" ? .2 : .26), 5);
+    ctx.fillStyle = "rgba(15,25,40,.8)"; ctx.fillRect(d === 0 ? fr - gw - 1 : fr + 1, y + 2, gw, h - 4);      // pare-brise
+    if (v.type !== "truck") ctx.fillRect(d === 0 ? x + 1.5 : x + w - 3.5, y + 3, 2, h - 6);                  // lunette arrière
+    else { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(fr + s * w * .3, y, 1, h); }                       // coupure cabine / remorque
+    ctx.fillStyle = "#fff6c8"; ctx.fillRect(fr - (d === 0 ? 1.5 : 0), y + 1, 1.5, 2); ctx.fillRect(fr - (d === 0 ? 1.5 : 0), y + h - 3, 1.5, 2);   // phares
+    if (v.v < 1 || v.a < -1) { ctx.fillStyle = "#ff3b30"; const bx = d === 0 ? x : x + w - 1.5; ctx.fillRect(bx, y + 1, 1.5, 2); ctx.fillRect(bx, y + h - 3, 1.5, 2); }   // feux stop
   }
 
   /** Panneau lumineux : rouge pour ambulance/accident, ambre pour un transfert, jaune pour la vitesse. */
@@ -56,7 +73,12 @@ const Render = (() => {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = col.card; ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = col.road; rrect(X0, TOP, RW, NS * LH, 8); ctx.fill();
+    const hr = eng.hour(); night = hr < 6 || hr >= 21 ? 1 : hr < 7 ? 7 - hr : hr >= 20 ? hr - 20 : 0;   // nuit : phares et teinte sombre
+    ctx.fillStyle = col.grass; rrect(X0 - 14, TOP - 9, RW + 28, NS * LH + 18, 12); ctx.fill();        // accotements
+    const gr = ctx.createLinearGradient(0, TOP, 0, TOP + NS * LH);
+    gr.addColorStop(0, col.road); gr.addColorStop(.5, col.road); gr.addColorStop(1, col.road);
+    ctx.fillStyle = gr; rrect(X0, TOP, RW, NS * LH, 6); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.04)"; for (let s = 0; s < NS; s += 2) ctx.fillRect(X0, slotTop(s), RW, LH);   // voies alternées
     ctx.strokeStyle = col.line; ctx.lineWidth = 1.2; ctx.setLineDash([14, 14]);
     for (let b = 1; b < NS; b++) {
       if (b >= eng.sepVis - 1e-6 && b <= eng.sepVis + 1 + 1e-6) continue;
@@ -74,16 +96,14 @@ const Render = (() => {
       ctx.fillStyle = "rgba(229,72,77,.20)"; ctx.fillRect(X0, slotTop(slot), RW, LH);
     }
 
+    if (night > 0) { ctx.fillStyle = "rgba(8,16,40," + (.34 * night) + ")"; ctx.fillRect(X0, TOP, RW, NS * LH); }   // voile de nuit
     for (let d = 0; d < 2; d++) {                              // véhicules
       for (const v of eng.dirs[d].veh) {
         const slot = d === 0 ? v.lat : NS - 1 - v.lat;
         const w = v.len * sx, h = Math.min(LH - 6, v.w * 6.4);
         const left = d === 0 ? X0 + (v.x - v.len) * sx : X0 + (L - v.x) * sx;
         const top = slotTop(slot) + (LH - h) / 2;
-        ctx.fillStyle = v.crashed ? (blink ? "#e5484d" : "#ffffff") : v.color;   // accident : rouge clignotant
-        rrect(left, top, w, h, 3); ctx.fill();
-        ctx.fillStyle = "rgba(0,0,0,.35)"; const gw = Math.min(4, w * .22);
-        ctx.fillRect(d === 0 ? left + w - gw - 1.5 : left + 1.5, top + 2, gw, h - 4);
+        car(left, top, w, h, d, v, blink);                     // accident : rouge clignotant
         if (v.type === "ambulance") {                          // croix rouge + gyrophare bleu/rouge
           ctx.fillStyle = "#e5484d"; ctx.fillRect(left + w / 2 - 1, top + 3, 2, h - 6); ctx.fillRect(left + w / 2 - 4, top + h / 2 - 1, 8, 2);
           ctx.fillStyle = blink ? "#2f6fed" : "#e5484d"; ctx.beginPath(); ctx.arc(left + w / 2 - 6, top + h / 2, 2.6, 0, 7); ctx.fill();
@@ -131,5 +151,10 @@ const Render = (() => {
     panel(X0 + RW - 430, 10, eng.dirs[1].vms);                 // PMV du sens B→A (entrée à droite)
     panel(X0, TOP + NS * LH + 40, eng.dirs[0].vms);            // PMV du sens A→B (entrée à gauche)
   }
-  return { init, draw, readTheme };
+  let mode = "3d";
+  function drawAny(eng) {
+    if (mode === "3d") return Render3D.draw(eng, ctx);
+    ctx.fillStyle = col.card; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(0, 60); draw(eng); ctx.restore();
+  }
+  return { init, draw: drawAny, readTheme, setMode: m => { mode = m; }, get mode() { return mode; } };
 })();

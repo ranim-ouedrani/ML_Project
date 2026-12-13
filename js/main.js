@@ -25,6 +25,8 @@
     accum = 0;
   }
 
+  window.APP = { get engine() { return engine; }, get sup() { return sup; } };   // lecture par les autres profils
+
   // --- tableau de bord
   const fmtSec = x => (x < 10 ? x.toFixed(1) : Math.round(x)) + " s";
   function pmvHtml(d) {
@@ -73,8 +75,9 @@
     let steps = Math.min(200, Math.floor(accum / CONFIG.DT));
     accum -= steps * CONFIG.DT;
     while (steps-- > 0) engine.step();
-    Render.draw(engine);
-    hudTimer += dtReal; if (hudTimer > 0.25) { hudTimer = 0; hud(); charts(); }
+    const visible = $("road").offsetParent !== null;   // tableau de bord affiché ?
+    if (visible) Render.draw(engine);
+    hudTimer += dtReal; if (hudTimer > 0.25) { hudTimer = 0; if (visible) { hud(); charts(); } }
     requestAnimationFrame(frame);
   }
 
